@@ -27,12 +27,12 @@ pub enum SegmentTag {
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Segment {
-    pub(crate) tag: SegmentTag,                 // int* tag
-    pub(crate) control_points: [Point<f64>; 3], // dpoint_t[3]* c
-    pub(crate) vertex: Point<f64>,              // dpoint_t* vertex
-    pub(crate) alpha: f64,                      // double* alpha
-    pub(crate) alpha0: f64,                     // double* alpha0
-    pub(crate) beta: f64,                       // double* beta
+    pub tag: SegmentTag,                 // int* tag
+    pub control_points: [Point<f64>; 3], // dpoint_t[3]* c
+    pub vertex: Point<f64>,              // dpoint_t* vertex
+    pub alpha: f64,                      // double* alpha
+    pub alpha0: f64,                     // double* alpha0
+    pub beta: f64,                       // double* beta
 }
 
 impl Curve {
@@ -45,11 +45,11 @@ impl Curve {
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Sums {
-    pub(crate) x: f64,
-    pub(crate) y: f64,
-    pub(crate) x2: f64,
-    pub(crate) xy: f64,
-    pub(crate) y2: f64,
+    pub x: f64,
+    pub y: f64,
+    pub x2: f64,
+    pub xy: f64,
+    pub y2: f64,
 }
 
 impl std::ops::Add for Sums {
@@ -90,34 +90,72 @@ impl std::ops::Sub for Sums {
 /// (not their centers). The path point `(x,y)` is the lower left corner of the pixel `(x,y)`.
 #[derive(Default, Clone)]
 pub struct Path {
-    pub(crate) points: Vec<Point<usize>>,
-    pub(crate) is_negative: bool,
-    pub(crate) area: usize,
-    pub(crate) curve: Curve,
+    points: Vec<Point<usize>>,
+    is_negative: bool,
+    area: usize,
+    curve: Curve,
+}
+
+impl Path {
+    pub(crate) fn new_internal(points: Vec<Point<usize>>, is_negative: bool, area: usize) -> Self {
+        Self { points, is_negative, area, curve: Curve::default() }
+    }
+    pub(crate) fn set_curve_internal(&mut self, curve: Curve) {
+        unsafe { std::ptr::write(&mut self.curve, curve) };
+    }
+
+    pub fn points(&self) -> &[Point<usize>] {
+        &self.points
+    }
+    pub fn is_negative(&self) -> bool {
+        self.is_negative
+    }
+    pub fn area(&self) -> usize {
+        self.area
+    }
+    pub fn curve(&self) -> &Curve {
+        &self.curve
+    }
 }
 
 #[derive(Default)]
-pub struct PathTree {
+pub struct PathTreeNode {
     pub(crate) path: Path,
-    pub(crate) next: *mut PathTree,
-    pub(crate) first_child: *mut PathTree,
-    pub(crate) next_sibling: *mut PathTree,
+    pub(crate) next: *mut PathTreeNode, // functionally, an Option<Box<PathTreeNode>>
+    pub(crate) first_child: *mut PathTreeNode,
+    pub(crate) next_sibling: *mut PathTreeNode,
 }
 
-impl PathTree {
-    pub fn new(path: Path) -> Self {
+impl PathTreeNode {
+    pub(crate) fn new(path: Path) -> Self {
         Self { path, ..Default::default() }
     }
-    pub fn next(&self) -> Option<&PathTree> {
-        unsafe { self.next.as_ref() }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
-    pub fn first_child(&self) -> Option<&PathTree> {
-        unsafe { self.first_child.as_ref() }
+    pub fn points(&self) -> &[Point<usize>] {
+        self.path.points()
     }
-    pub fn next_sibling(&self) -> Option<&PathTree> {
-        unsafe { self.next_sibling.as_ref() }
+    pub fn is_negative(&self) -> bool {
+        self.path.is_negative()
+    }
+    pub fn area(&self) -> usize {
+        self.path.area()
+    }
+    pub fn curve(&self) -> &Curve {
+        self.path.curve()
     }
 
+    pub fn next(&self) -> Option<&PathTreeNode> {
+        unsafe { self.next.as_ref() }
+    }
+    pub fn first_child(&self) -> Option<&PathTreeNode> {
+        unsafe { self.first_child.as_ref() }
+    }
+    pub fn next_sibling(&self) -> Option<&PathTreeNode> {
+        unsafe { self.next_sibling.as_ref() }
+    }
     pub fn children(&self) -> PathSiblingsIter<'_> {
         PathSiblingsIter { sibling: self.first_child() }
     }
@@ -129,38 +167,95 @@ impl PathTree {
     }
 }
 
-impl Drop for PathTree {
+impl Drop for PathTreeNode {
     fn drop(&mut self) {
-        if let Some(p) = unsafe { std::mem::take(&mut self.next).as_mut() } {
-            drop(unsafe { Box::from_raw(p) });
-        }
+        drop(unsafe { std::mem::take(&mut self.next).as_mut().map(|ptr| Box::from_raw(ptr)) });
+    }
+}
+
+#[derive(Default)]
+pub struct PathTreeList {
+    pub(crate) first: *mut PathTreeNode, // functionally, an Option<Box<PathTreeNode>>
+}
+
+impl PathTreeList {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn first(&self) -> Option<&PathTreeNode> {
+        unsafe { self.first.as_ref() }
+    }
+    pub fn iter(&self) -> PathFlatIter<'_> {
+        PathFlatIter::new(self.first())
+    }
+    pub fn roots(&self) -> PathSiblingsIter<'_> {
+        PathSiblingsIter::new(self.first())
+    }
+}
+
+impl Drop for PathTreeList {
+    fn drop(&mut self) {
+        drop(unsafe { std::mem::take(&mut self.first).as_mut().map(|ptr| Box::from_raw(ptr)) });
     }
 }
 
 #[derive(Default, Clone)]
 pub struct PathFlatIter<'a> {
-    next: Option<&'a PathTree>,
+    next: Option<&'a PathTreeNode>,
+}
+
+impl<'a> PathFlatIter<'a> {
+    pub fn new(start: Option<&'a PathTreeNode>) -> Self {
+        Self { next: start }
+    }
 }
 
 impl<'a> Iterator for PathFlatIter<'a> {
-    type Item = &'a PathTree;
+    type Item = &'a PathTreeNode;
     fn next(&mut self) -> Option<Self::Item> {
         let next = self.next?;
         self.next = next.next();
         Some(next)
     }
 }
+impl<'a> From<&'a PathTreeNode> for PathFlatIter<'a> {
+    fn from(value: &'a PathTreeNode) -> Self {
+        Self::new(Some(value))
+    }
+}
+impl<'a> From<Option<&'a PathTreeNode>> for PathFlatIter<'a> {
+    fn from(value: Option<&'a PathTreeNode>) -> Self {
+        Self::new(value)
+    }
+}
 
 #[derive(Default, Clone)]
 pub struct PathSiblingsIter<'a> {
-    sibling: Option<&'a PathTree>,
+    sibling: Option<&'a PathTreeNode>,
+}
+
+impl<'a> PathSiblingsIter<'a> {
+    pub fn new(start: Option<&'a PathTreeNode>) -> Self {
+        Self { sibling: start }
+    }
 }
 
 impl<'a> Iterator for PathSiblingsIter<'a> {
-    type Item = &'a PathTree;
+    type Item = &'a PathTreeNode;
     fn next(&mut self) -> Option<Self::Item> {
         let next = self.sibling?;
         self.sibling = next.next_sibling();
         Some(next)
+    }
+}
+impl<'a> From<&'a PathTreeNode> for PathSiblingsIter<'a> {
+    fn from(value: &'a PathTreeNode) -> Self {
+        Self::new(Some(value))
+    }
+}
+impl<'a> From<Option<&'a PathTreeNode>> for PathSiblingsIter<'a> {
+    fn from(value: Option<&'a PathTreeNode>) -> Self {
+        Self::new(value)
     }
 }

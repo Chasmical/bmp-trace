@@ -77,9 +77,7 @@ mod tests {
 
                 let params = Params::default();
 
-                let tree = trace(&bm, params, None)
-                    .expect("tracing shouldn't fail")
-                    .expect("tracing should result in at least one path");
+                let plist = trace(&bm, params, None).expect("tracing shouldn't fail");
 
                 let tests = files.iter().filter(|&t| t != f && t.file_stem() == f.file_stem());
                 for test in tests {
@@ -92,7 +90,7 @@ mod tests {
 
                     let ext = test.extension().unwrap().to_str().unwrap();
                     let real = match ext {
-                        "svg" => tree.to_svg_string(opt, img_info),
+                        "svg" => plist.to_svg_string(opt, img_info),
                         _ => continue,
                     };
 

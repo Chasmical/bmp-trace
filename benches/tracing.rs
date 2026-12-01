@@ -20,7 +20,7 @@ fn benchmarks(c: &mut Criterion) {
 
         c.bench_function(&format!("trace {test_file}"), |b| {
             b.iter(|| {
-                trace(bb(&bm), Params::default(), None).unwrap().unwrap();
+                trace(bb(&bm), Params::default(), None).unwrap();
             })
         });
     }

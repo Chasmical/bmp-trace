@@ -9,9 +9,8 @@
 
 use crate::{
     tracing::{Params, TurnPolicy},
-    types::{Bitmap, Curve, Path, PathTree, Point, Word},
+    types::{Bitmap, Path, PathTreeList, PathTreeNode, Point, Word},
 };
-use std::mem::ManuallyDrop;
 
 /// Decomposition: decompose the given bitmap into a list of paths.
 ///
@@ -19,14 +18,15 @@ pub fn bm_to_path_list(
     bm: &Bitmap,
     params: &Params,
     mut progress: Option<&mut dyn FnMut(f64)>,
-) -> Result<(Vec<Path>, Bitmap), ()> {
+) -> Result<(PathTreeList, Bitmap), ()> {
     let mut bm1 = bm.clone();
 
     // Ensure that the byte padding on the right is set to 0, as the fast pixel search relies on it.
     // TODO: may be unnecessary due to the allocated bitmap words being 0 by default.
     bm1.clear_excess();
 
-    let mut paths = Vec::new();
+    let mut plist = PathTreeList::new();
+    let mut last_slot = &mut plist.first;
 
     // Iterate through path components:
     let mut xp = 0;
@@ -40,13 +40,17 @@ pub fn bm_to_path_list(
 
         // Calculate the path points
         let path = find_path(&bm1, x, y + 1, is_negative, params.turn_policy)?;
+        let mut node = Box::new(PathTreeNode::new(path));
 
         // Update buffered image
-        xor_path(&mut bm1, &path.points);
+        xor_path(&mut bm1, node.points());
 
         // If it's not a turd, append it to the list
-        if path.area > params.turd_size {
-            paths.push(path);
+        #[allow(clippy::deref_addrof)]
+        if node.area() > params.turd_size {
+            let next_slot = unsafe { &mut *(&raw mut node.next) };
+            *last_slot = Box::into_raw(node);
+            last_slot = next_slot;
         }
 
         if let Some(progress) = progress.as_mut() {
@@ -58,7 +62,7 @@ pub fn bm_to_path_list(
         progress(1.0);
     }
 
-    Ok((paths, bm1))
+    Ok((plist, bm1))
 }
 
 /// Gives a tree structure to the given path list, based on "insideness" testing, i.e. path A is
@@ -71,26 +75,17 @@ pub fn bm_to_path_list(
 /// path, as returned by bm_to_path_list. This makes it easy to find an "interior" point. The bm
 /// argument should be a bitmap of the correct size (large enough to hold all the paths), and will
 /// be used as scratch space.
-pub fn path_list_to_tree(paths: Vec<Path>, mut bm: Bitmap) -> Result<Option<PathTree>, ()> {
+pub fn path_list_to_tree(paths: &mut PathTreeList, mut bm: Bitmap) {
     bm.fill(false);
 
-    let mut plist: *mut PathTree = std::ptr::null_mut();
+    let mut plist = paths.first;
     unsafe {
-        let mut prev: *mut PathTree = std::ptr::null_mut();
-
         // Save original "next" pointers
-        for path in paths {
-            let boxed = Box::into_raw(Box::new(PathTree::new(path)));
-            if let Some(p) = prev.as_mut() {
-                p.next = boxed;
-                p.next_sibling = boxed;
-            } else {
-                plist = boxed;
-            }
-            prev = boxed;
+        let mut p_next = plist;
+        while let Some(p) = p_next.as_mut() {
+            p.next_sibling = p.next;
+            p_next = p.next;
         }
-        // Note: the Vec<Path> is dropped here, but the Path data was moved into boxes, which were
-        // leaked, and now we have a plist, pointing at the first element in the linked list.
 
         let mut heap = plist;
 
@@ -112,8 +107,8 @@ pub fn path_list_to_tree(paths: Vec<Path>, mut bm: Bitmap) -> Result<Option<Path
             (&mut *head).next = std::ptr::null_mut();
 
             // Render path
-            xor_path(&mut bm, &(&*head).path.points);
-            let bbox = set_bbox_path(&(&*head).path.points);
+            xor_path(&mut bm, (&*head).path.points());
+            let bbox = set_bbox_path((&*head).path.points());
 
             // Now do insideness test for each element of cur; append it to (&mut *head).childlist
             // if it's inside head, else append it to (&mut *head).next.
@@ -125,7 +120,7 @@ pub fn path_list_to_tree(paths: Vec<Path>, mut bm: Bitmap) -> Result<Option<Path
                 cur = p.next;
                 p.next = std::ptr::null_mut();
 
-                if p.path.points[0].y <= bbox.y0 {
+                if p.path.points()[0].y <= bbox.y0 {
                     p.next = *hook_out;
                     *hook_out = p;
                     hook_out = &mut p.next;
@@ -133,7 +128,7 @@ pub fn path_list_to_tree(paths: Vec<Path>, mut bm: Bitmap) -> Result<Option<Path
                     *hook_out = cur;
                     break;
                 }
-                if bm.get(p.path.points[0].x, p.path.points[0].y - 1).unwrap_or(false) {
+                if bm.get(p.path.points()[0].x, p.path.points()[0].y - 1).unwrap_or(false) {
                     p.next = *hook_in;
                     *hook_in = p;
                     hook_in = &mut p.next;
@@ -211,15 +206,6 @@ pub fn path_list_to_tree(paths: Vec<Path>, mut bm: Bitmap) -> Result<Option<Path
             }
             heap_next = heap1;
         }
-    }
-
-    // Re-create the box for the linked list's first element, and drop only the box,
-    // keeping the contents (which is the rest of the linked list) in their boxes.
-    if let Some(plist) = unsafe { plist.cast::<ManuallyDrop<PathTree>>().as_mut() } {
-        let boxed = unsafe { Box::<ManuallyDrop<PathTree>>::from_raw(plist) };
-        Ok(Some(ManuallyDrop::into_inner(*boxed)))
-    } else {
-        Ok(None)
     }
 }
 
@@ -313,7 +299,7 @@ fn find_path(
     }
 
     // Create a Path from the collected points
-    Ok(Path { points, is_negative, area: area as usize, curve: Curve::default() })
+    Ok(Path::new_internal(points, is_negative, area as usize))
 }
 
 /// Deterministically and efficiently hash (x,y) into a pseudo-random bit.

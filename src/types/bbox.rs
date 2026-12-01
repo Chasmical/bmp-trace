@@ -7,7 +7,7 @@
  * See the file LICENSE for details.
  */
 
-use crate::types::{PathTree, Point, SegmentTag};
+use crate::types::{PathFlatIter, Point, SegmentTag};
 
 #[derive(Debug, Clone)]
 pub struct Transform {
@@ -98,11 +98,11 @@ impl Transform {
         self.y = [c * self.y[0] - s * self.y[1], s * self.y[0] + c * self.y[1]];
     }
 
-    pub fn tighten(&mut self, tree: &PathTree) {
+    pub fn tighten(&mut self, plist: PathFlatIter<'_>) {
         for j in 0..2 {
             let dir = Point::new(self.x[j], self.y[j]);
 
-            let mut interval = path_limits(tree, dir);
+            let mut interval = path_limits(plist.clone(), dir);
             if interval.0 == interval.1 {
                 // Make the extent non-zero to avoid later division by zero errors
                 interval = (interval.0 - 0.5, interval.0 + 0.5);
@@ -117,14 +117,15 @@ fn iprod(a: Point<f64>, b: Point<f64>) -> f64 {
     a.x * b.x + a.y * b.y
 }
 
-fn path_limits(tree: &PathTree, dir: Point<f64>) -> (f64, f64) {
-    let i = iprod(tree.path.curve.segments[0].control_points[2], dir);
+fn path_limits(plist: PathFlatIter<'_>, dir: Point<f64>) -> (f64, f64) {
+    let Some(first) = plist.clone().next() else { return (0.0, 0.0) };
+    let i = iprod(first.curve().segments[0].control_points[2], dir);
     let mut interval = (i, i);
 
-    for p in tree.iter() {
-        let mut prev = p.path.curve.segments.last().unwrap().control_points[2];
+    for p in plist {
+        let mut prev = p.curve().segments.last().unwrap().control_points[2];
 
-        for segment in &p.path.curve.segments {
+        for segment in &p.curve().segments {
             segment_limits(&mut interval, segment.tag, prev, segment.control_points, dir);
             prev = segment.control_points[2];
         }

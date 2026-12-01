@@ -60,7 +60,7 @@ impl ImageInfo {
             if height == 0 { 1.0 } else { height as f64 },
         );
 
-        let mut used_default_scaling = false;
+        // let mut used_default_scaling = false;
 
         // TODO: how the hell do i do this
 

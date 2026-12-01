@@ -7,7 +7,7 @@
  * See the file LICENSE for details.
  */
 
-use crate::types::{Bitmap, Curve, PathTree, Point};
+use crate::types::{Bitmap, Curve, PathTreeList, Point};
 
 mod decomposition;
 mod preparation;
@@ -64,25 +64,32 @@ pub fn trace(
     bm: &Bitmap,
     params: Params,
     mut progress: Option<&mut dyn FnMut(f64)>,
-) -> Result<Option<PathTree>, ()> {
+) -> Result<PathTreeList, ()> {
     let sub_progress: Option<&mut dyn FnMut(f64)> = {
         if let Some(progress) = progress.as_mut() { Some(&mut |x| progress(x * 0.1)) } else { None }
     };
     let (mut paths, bm1) = decomposition::bm_to_path_list(bm, &params, sub_progress)?;
 
-    let total_progress = paths.iter().map(|x| x.points.len()).sum::<usize>() as f64;
+    let total_progress = paths.iter().map(|x| x.points().len()).sum::<usize>() as f64;
 
     let mut cur_progress = 0.0;
-    for path in &mut paths {
-        path.curve = process_path(&path.points, path.is_negative, &params)?;
+
+    let mut p_next = unsafe { paths.first.as_mut() };
+    while let Some(p) = p_next {
+        let curve = process_path(p.points(), p.is_negative(), &params)?;
+        p.path.set_curve_internal(curve);
 
         if let Some(progress) = progress.as_mut() {
-            cur_progress += path.points.len() as f64;
+            cur_progress += p.points().len() as f64;
             progress(cur_progress / total_progress);
         }
+
+        p_next = unsafe { p.next.as_mut() };
     }
 
-    decomposition::path_list_to_tree(paths, bm1)
+    decomposition::path_list_to_tree(&mut paths, bm1);
+
+    Ok(paths)
 }
 
 fn process_path(points: &[Point<usize>], is_negative: bool, params: &Params) -> Result<Curve, ()> {

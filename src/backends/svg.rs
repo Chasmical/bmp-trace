@@ -9,7 +9,7 @@
 
 use crate::{
     backends::{BackendOptions, Grouping},
-    types::{Curve, ImageInfo, PathTree, Point, SegmentTag},
+    types::{Curve, ImageInfo, PathSiblingsIter, PathTreeList, Point, SegmentTag},
 };
 use core::fmt::NumBuffer;
 use std::io::{Cursor, Result, Write};
@@ -98,9 +98,9 @@ impl<W: Write> SvgWriter<W> {
         Ok(())
     }
     fn svg_curve_to(&mut self, p1: Point<f64>, p2: Point<f64>, p3: Point<f64>) -> Result<()> {
-        let q3 = self.opt.round_point_to_unit(p3);
         let d1 = self.opt.round_point_to_unit(p1).offset_from(self.cur);
         let d2 = self.opt.round_point_to_unit(p2).offset_from(self.cur);
+        let q3 = self.opt.round_point_to_unit(p3);
         let d3 = q3.offset_from(self.cur);
 
         if self.last_op != b'c' {
@@ -183,8 +183,8 @@ impl<W: Write> SvgWriter<W> {
         Ok(())
     }
 
-    fn write_paths_opaque(&mut self, tree: &PathTree) -> Result<()> {
-        for p in tree.self_and_siblings() {
+    fn write_paths_opaque(&mut self, plist: PathSiblingsIter<'_>) -> Result<()> {
+        for p in plist {
             if self.opt.grouping == Grouping::Hierarchical {
                 self.inner.write_all(b"<g>\n<g>\n")?;
             }
@@ -195,9 +195,9 @@ impl<W: Write> SvgWriter<W> {
             self.start_of_seq = true;
             self.last_op = 0;
             if self.opt.debug == 1 {
-                self.svg_jaggy_path(&p.path.points, true)?;
+                self.svg_jaggy_path(p.path.points(), true)?;
             } else {
-                self.svg_path(&p.path.curve, true)?;
+                self.svg_path(p.path.curve(), true)?;
             }
             self.inner.write_all(b"\"/>\n")?;
 
@@ -212,9 +212,9 @@ impl<W: Write> SvgWriter<W> {
                 self.start_of_seq = true;
                 self.last_op = 0;
                 if self.opt.debug == 1 {
-                    self.svg_jaggy_path(&q.path.points, true)?;
+                    self.svg_jaggy_path(q.path.points(), true)?;
                 } else {
-                    self.svg_path(&q.path.curve, true)?;
+                    self.svg_path(q.path.curve(), true)?;
                 }
                 self.inner.write_all(b"\"/>\n")?;
             }
@@ -224,7 +224,7 @@ impl<W: Write> SvgWriter<W> {
             }
             for q in p.children() {
                 if let Some(first_child) = q.first_child() {
-                    self.write_paths_opaque(first_child)?;
+                    self.write_paths_opaque(first_child.self_and_siblings())?;
                 }
             }
             if self.opt.grouping == Grouping::Hierarchical {
@@ -234,8 +234,8 @@ impl<W: Write> SvgWriter<W> {
         Ok(())
     }
 
-    fn write_paths_transparent_rec(&mut self, tree: &PathTree) -> Result<()> {
-        for p in tree.self_and_siblings() {
+    fn write_paths_transparent_rec(&mut self, plist: PathSiblingsIter<'_>) -> Result<()> {
+        for p in plist {
             if self.opt.grouping == Grouping::Hierarchical {
                 self.inner.write_all(b"<g>\n")?;
             }
@@ -246,16 +246,16 @@ impl<W: Write> SvgWriter<W> {
                 self.last_op = 0;
             }
             if self.opt.debug == 1 {
-                self.svg_jaggy_path(&p.path.points, true)?;
+                self.svg_jaggy_path(p.path.points(), true)?;
             } else {
-                self.svg_path(&p.path.curve, true)?;
+                self.svg_path(p.path.curve(), true)?;
             }
 
             for q in p.children() {
                 if self.opt.debug == 1 {
-                    self.svg_jaggy_path(&q.path.points, false)?;
+                    self.svg_jaggy_path(q.path.points(), false)?;
                 } else {
-                    self.svg_path(&q.path.curve, false)?;
+                    self.svg_path(q.path.curve(), false)?;
                 }
             }
 
@@ -264,7 +264,7 @@ impl<W: Write> SvgWriter<W> {
             }
             for q in p.children() {
                 if let Some(first_child) = q.first_child() {
-                    self.write_paths_transparent_rec(first_child)?;
+                    self.write_paths_transparent_rec(first_child.self_and_siblings())?;
                 }
             }
             if self.opt.grouping == Grouping::Hierarchical {
@@ -274,21 +274,25 @@ impl<W: Write> SvgWriter<W> {
         Ok(())
     }
 
-    fn write_paths_transparent(&mut self, tree: &PathTree) -> Result<()> {
+    fn write_paths_transparent(&mut self, plist: PathSiblingsIter<'_>) -> Result<()> {
         if self.opt.grouping == Grouping::Flat {
             self.inner.write_all(b"<path d=\"")?;
             self.column = "<path d=\"".len();
             self.start_of_seq = true;
             self.last_op = 0;
         }
-        self.write_paths_transparent_rec(tree)?;
+        self.write_paths_transparent_rec(plist)?;
         if self.opt.grouping == Grouping::Flat {
             self.inner.write_all(b"\"/>")?;
         }
         Ok(())
     }
 
-    pub fn write_svg_document(&mut self, plist: &PathTree, img_info: &ImageInfo) -> Result<()> {
+    pub fn write_svg_document(
+        &mut self,
+        plist: PathSiblingsIter<'_>,
+        img_info: &ImageInfo,
+    ) -> Result<()> {
         let width = img_info.page_width();
         let height = img_info.page_height();
         let origin = img_info.origin_top_left();
@@ -336,18 +340,18 @@ Created by potrace 1.16, written by Peter Selinger 2001-2019
     }
 }
 
-impl PathTree {
+impl PathTreeList {
     pub fn write_svg<W: Write>(
         &self,
         writer: W,
         opt: BackendOptions,
         img_info: ImageInfo,
     ) -> Result<()> {
-        SvgWriter::new(writer, opt).write_svg_document(self, &img_info)
+        SvgWriter::new(writer, opt).write_svg_document(self.roots(), &img_info)
     }
     pub fn to_svg_string(&self, opt: BackendOptions, img_info: ImageInfo) -> String {
         let mut writer = SvgWriter::new(Cursor::new(Vec::new()), opt);
-        writer.write_svg_document(self, &img_info).unwrap();
+        writer.write_svg_document(self.roots(), &img_info).unwrap();
         unsafe { String::from_utf8_unchecked(writer.into_inner().into_inner()) }
     }
 }
