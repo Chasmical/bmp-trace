@@ -129,7 +129,7 @@ fn penalty3(points: &[Point<usize>], sums: &[Sums], i: usize, mut j: usize) -> f
     let b = (sum.xy - sum.x * p.y - sum.y * p.x) / k + p.x * p.y;
     let c = (sum.y2 - 2.0 * sum.y * p.y) / k + p.y * p.y;
 
-    let s = e.x * e.x * a - 2.0 * e.x * e.y * b + e.y * e.y * c;
+    let s = e.x * e.x * a + 2.0 * e.x * e.y * b + e.y * e.y * c;
 
     s.sqrt()
 }

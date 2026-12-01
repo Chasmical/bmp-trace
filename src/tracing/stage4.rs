@@ -30,7 +30,7 @@ pub fn smooth_curve(curve: &mut Curve, alphamax: f64) {
         if denom != 0.0 {
             let dd = (v_i.dpara(v_j, v_k) / denom).abs();
             alpha = if dd > 1.0 { 1.0 - 1.0 / dd } else { 0.0 };
-            alpha *= 4.0 / 3.0;
+            alpha /= 0.75;
         } else {
             alpha = 4.0 / 3.0;
         }

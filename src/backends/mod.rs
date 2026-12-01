@@ -75,7 +75,8 @@ mod tests {
                 let bm_bytes = std::fs::read(f).unwrap();
                 let bm = Bitmap::read_from(Cursor::new(bm_bytes), 0.5).unwrap();
 
-                let params = Params::default();
+                let mut params = Params::default();
+                params.opt_tolerance = None;
 
                 let plist = trace(&bm, params, None).expect("tracing shouldn't fail");
 
