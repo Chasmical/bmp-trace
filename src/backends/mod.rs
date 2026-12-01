@@ -47,11 +47,11 @@ impl Default for BackendOptions {
 }
 
 impl BackendOptions {
-    pub fn round_to_unit(&self, coord: f64) -> usize {
+    pub fn round_to_unit(&self, coord: f64) -> isize {
         // Round coord to a point on grid (ties rounded down)
-        (coord * self.unit + 0.5).floor() as usize
+        (coord * self.unit + 0.5).floor() as isize
     }
-    pub fn round_point_to_unit(&self, point: Point<f64>) -> Point<usize> {
+    pub fn round_point_to_unit(&self, point: Point<f64>) -> Point<isize> {
         Point { x: self.round_to_unit(point.x), y: self.round_to_unit(point.y) }
     }
 }
@@ -75,8 +75,7 @@ mod tests {
                 let bm_bytes = std::fs::read(f).unwrap();
                 let bm = Bitmap::read_from(Cursor::new(bm_bytes), 0.5).unwrap();
 
-                let mut params = Params::default();
-                params.opt_tolerance = None;
+                let params = Params::default();
 
                 let plist = trace(&bm, params, None).expect("tracing shouldn't fail");
 
@@ -94,13 +93,6 @@ mod tests {
                         "svg" => plist.to_svg_string(opt, img_info),
                         _ => continue,
                     };
-
-                    {
-                        let real_test = test.with_file_name(
-                            test.file_stem().unwrap().to_string_lossy().into_owned() + ".test.svg",
-                        );
-                        std::fs::write(real_test, real.as_bytes()).unwrap();
-                    }
 
                     let expected_lines = Vec::from_iter(expected.split(|&x| x == b'\n'));
                     let real_lines = Vec::from_iter(real.as_bytes().split(|&x| x == b'\n'));

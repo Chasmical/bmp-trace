@@ -7,6 +7,7 @@
  * See the file LICENSE for details.
  */
 
+use crate::util;
 use std::ops::{Add, Div, Mul, Sub};
 
 /// A generic 2D point.
@@ -52,7 +53,7 @@ impl Point<f64> {
     /// Returns a direction that is 90 degrees counterclockwise from `p2-p0`,
     /// but then restricted to one of the major wind directions (N, NW, W, etc.).
     pub fn dorth_infty(self, p2: Self) -> Self {
-        Self { y: (p2.x - self.x).signum(), x: -(p2.y - self.y).signum() }
+        Self { y: util::sign0(p2.x - self.x), x: -util::sign0(p2.y - self.y) }
     }
     /// Returns `(p1-p0)×(p2-p0)`, the area of a parallelogram.
     pub fn dpara(self, p1: Self, p2: Self) -> f64 {
@@ -156,9 +157,15 @@ impl<T: Add<Output = T>> Add for Point<T> {
         Self { x: self.x + rhs.x, y: self.y + rhs.y }
     }
 }
-/// Note: [`Sub`] is only implemented for [`Point<f64>`] since [`f64`] doesn't overflow.
-/// For [`Point<usize>`], [`Point::offset_from`] should be used instead.
+/// Note: [`Sub`] is only implemented for [`Point<f64>`] and [`Point<isize>`] since [`f64`] and
+/// [`isize`] don't wrap. For [`Point<usize>`], [`Point::offset_from`] should be used instead.
 impl Sub for Point<f64> {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self { x: self.x - rhs.x, y: self.y - rhs.y }
+    }
+}
+impl Sub for Point<isize> {
     type Output = Self;
     fn sub(self, rhs: Self) -> Self::Output {
         Self { x: self.x - rhs.x, y: self.y - rhs.y }

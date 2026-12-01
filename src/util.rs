@@ -12,3 +12,15 @@ pub(crate) fn alloc_default_slice<T: Default + Copy>(len: usize) -> Result<Box<[
     slice.fill(MaybeUninit::new(T::default()));
     Ok(unsafe { slice.assume_init() })
 }
+
+/// Note: [`f64::signum`] never outputs 0, only +1 and -1, because [`f64`] zeroes are always signed
+/// (-1.0, +1.0), so we use this helper function to make the behaviour consistent with Potrace.
+pub(crate) fn sign0(val: f64) -> f64 {
+    if val > 0.0 {
+        1.0
+    } else if val < 0.0 {
+        -1.0
+    } else {
+        0.0
+    }
+}

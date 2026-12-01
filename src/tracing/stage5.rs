@@ -30,10 +30,9 @@ pub fn optimize_curve(curve: &Curve, opt_tolerance: f64) -> Result<Curve, ()> {
     // Pre-calculate convexity: +1 = right turn, -1 = left turn, 0 = corner
     for i in 0..seg.len() {
         if seg[i].tag == SegmentTag::CurveTo {
-            convc[i] = seg[(i as isize - 1).rem_euclid(seg.len() as isize) as usize]
-                .vertex
-                .dpara(seg[i].vertex, seg[(i + 1) % seg.len()].vertex)
-                .signum() as isize;
+            let prev_v = seg[(i as isize - 1).rem_euclid(seg.len() as isize) as usize].vertex;
+            let area_i = prev_v.dpara(seg[i].vertex, seg[(i + 1) % seg.len()].vertex);
+            convc[i] = util::sign0(area_i) as isize;
         } else {
             convc[i] = 0;
         }
@@ -168,7 +167,7 @@ fn opti_penalty(
         if convc[k1] != conv {
             return Err(());
         }
-        if seg[i].vertex.cprod(seg[i1].vertex, seg[k1].vertex, seg[k2].vertex).signum() as isize
+        if util::sign0(seg[i].vertex.cprod(seg[i1].vertex, seg[k1].vertex, seg[k2].vertex)) as isize
             != conv
         {
             return Err(());

@@ -17,7 +17,7 @@ use std::io::{Cursor, Result, Write};
 pub struct SvgWriter<W> {
     inner: W,
     opt: BackendOptions,
-    cur: Point<usize>,
+    cur: Point<isize>,
     last_op: u8,
     column: usize,
     start_of_seq: bool,
@@ -68,14 +68,14 @@ impl<W: Write> SvgWriter<W> {
 
     fn svg_move_to(&mut self, p: Point<f64>) -> Result<()> {
         self.cur = self.opt.round_point_to_unit(p);
-        self.write_op_coord(b'M', self.cur.x as isize)?;
-        self.write_coord(self.cur.y as isize)?;
+        self.write_op_coord(b'M', self.cur.x)?;
+        self.write_coord(self.cur.y)?;
         self.last_op = b'M';
         Ok(())
     }
     fn svg_rel_move_to(&mut self, p: Point<f64>) -> Result<()> {
         let q = self.opt.round_point_to_unit(p);
-        let delta = q.offset_from(self.cur);
+        let delta = q - self.cur;
         self.write_op_coord(b'm', delta.x)?;
         self.write_coord(delta.y)?;
         self.cur = q;
@@ -84,7 +84,7 @@ impl<W: Write> SvgWriter<W> {
     }
     fn svg_line_to(&mut self, p: Point<f64>) -> Result<()> {
         let q = self.opt.round_point_to_unit(p);
-        let delta = q.offset_from(self.cur);
+        let delta = q - self.cur;
 
         if self.last_op != b'l' {
             self.write_op_coord(b'l', delta.x)?;
@@ -98,10 +98,10 @@ impl<W: Write> SvgWriter<W> {
         Ok(())
     }
     fn svg_curve_to(&mut self, p1: Point<f64>, p2: Point<f64>, p3: Point<f64>) -> Result<()> {
-        let d1 = self.opt.round_point_to_unit(p1).offset_from(self.cur);
-        let d2 = self.opt.round_point_to_unit(p2).offset_from(self.cur);
+        let d1 = self.opt.round_point_to_unit(p1) - self.cur;
+        let d2 = self.opt.round_point_to_unit(p2) - self.cur;
         let q3 = self.opt.round_point_to_unit(p3);
-        let d3 = q3.offset_from(self.cur);
+        let d3 = q3 - self.cur;
 
         if self.last_op != b'c' {
             self.write_op_coord(b'c', d1.x)?;
