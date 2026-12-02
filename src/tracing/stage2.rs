@@ -7,10 +7,8 @@
  * See the file LICENSE for details.
  */
 
-use crate::{
-    types::{Point, Sums},
-    util,
-};
+use super::preparation::Sums;
+use crate::{types::Point, util};
 
 /// Stage 2: calculate the optimal polygon (Sec. 2.2.2-2.2.4).
 ///

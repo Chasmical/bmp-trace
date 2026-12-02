@@ -7,8 +7,9 @@
  * See the file LICENSE for details.
  */
 
+use super::preparation::Sums;
 use crate::{
-    types::{Curve, Point, Sums},
+    types::{Curve, Point},
     util,
 };
 

@@ -46,3 +46,26 @@ pub mod tracing;
 pub mod types;
 
 mod util;
+
+// TODO: public API list:
+//
+// Bitmap
+// Path
+// Curve
+// Point
+// PathTreeList
+// PathTreeNode
+// PathFlatIter
+// PathSiblingsIter
+//
+// Params
+// Color
+// Progress
+// trace
+//
+// BackendOptions // make separate options for each backend? Makes sense, right?
+// ImageInfo
+// SvgWriter // rename to SvgBackend? Make a Backend trait?
+//
+// Bmp{Reader,Writer} // also need to add more helper methods for loading bitmaps from stuff
+//

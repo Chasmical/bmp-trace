@@ -9,83 +9,6 @@
 
 use crate::{types::Point, util};
 
-// TODO: Putting all of the data into a Segment struct makes the layout slightly more efficient
-// (only need to store one length), but may reduce the performance gains due to memory locality.
-// This will need to be benchmarked and compared.
-#[derive(Clone, Default)]
-pub struct Curve {
-    pub(crate) segments: Box<[Segment]>, // int n // see Segment struct
-}
-
-/// Enum for segment tags.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum SegmentTag {
-    #[default]
-    Corner,
-    CurveTo,
-}
-
-#[derive(Debug, Default, Clone, Copy)]
-pub struct Segment {
-    pub tag: SegmentTag,                 // int* tag
-    pub control_points: [Point<f64>; 3], // dpoint_t[3]* c
-    pub vertex: Point<f64>,              // dpoint_t* vertex
-    pub alpha: f64,                      // double* alpha
-    pub alpha0: f64,                     // double* alpha0
-    pub beta: f64,                       // double* beta
-}
-
-impl Curve {
-    /// Initializes this curve to the given size.
-    pub fn try_new(len: usize) -> Result<Self, ()> {
-        let segments = util::alloc_default_slice(len)?;
-        Ok(Self { segments })
-    }
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub struct Sums {
-    pub x: f64,
-    pub y: f64,
-    pub x2: f64,
-    pub xy: f64,
-    pub y2: f64,
-}
-
-impl std::ops::Add for Sums {
-    type Output = Self;
-    fn add(self, rhs: Self) -> Self::Output {
-        Self {
-            x: self.x + rhs.x,
-            y: self.y + rhs.y,
-            x2: self.x2 + rhs.x2,
-            xy: self.xy + rhs.xy,
-            y2: self.y2 + rhs.y2,
-        }
-    }
-}
-impl std::ops::AddAssign<Point<f64>> for Sums {
-    fn add_assign(&mut self, rhs: Point<f64>) {
-        self.x += rhs.x;
-        self.y += rhs.y;
-        self.x2 += rhs.x * rhs.x;
-        self.xy += rhs.x * rhs.y;
-        self.y2 += rhs.y * rhs.y;
-    }
-}
-impl std::ops::Sub for Sums {
-    type Output = Self;
-    fn sub(self, rhs: Self) -> Self::Output {
-        Self {
-            x: self.x - rhs.x,
-            y: self.y - rhs.y,
-            x2: self.x2 - rhs.x2,
-            xy: self.xy - rhs.xy,
-            y2: self.y2 - rhs.y2,
-        }
-    }
-}
-
 /// A path is represented as an array of points, which are thought to lie on the corners of pixels
 /// (not their centers). The path point `(x,y)` is the lower left corner of the pixel `(x,y)`.
 #[derive(Default, Clone)]
@@ -118,6 +41,41 @@ impl Path {
     }
 }
 
+// TODO: Putting all of the data into a Segment struct makes the layout slightly more efficient
+// (only need to store one length), but may reduce the performance gains due to memory locality.
+// This will need to be benchmarked and compared.
+#[derive(Clone, Default)]
+pub struct Curve {
+    pub(crate) segments: Box<[Segment]>, // int n // see Segment struct
+}
+
+impl Curve {
+    /// Initializes this curve to the given size.
+    pub fn try_new(len: usize) -> Result<Self, ()> {
+        let segments = util::alloc_default_slice(len)?;
+        Ok(Self { segments })
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Segment {
+    pub tag: SegmentTag,                 // int* tag
+    pub control_points: [Point<f64>; 3], // dpoint_t[3]* c
+    pub vertex: Point<f64>,              // dpoint_t* vertex
+    pub alpha: f64,                      // double* alpha
+    pub alpha0: f64,                     // double* alpha0
+    pub beta: f64,                       // double* beta
+}
+
+/// Enum for segment tags.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SegmentTag {
+    #[default]
+    Corner,
+    CurveTo,
+}
+
+// TODO: should this be called PathNode? Since it's not always a tree, could just be a linked list.
 #[derive(Default)]
 pub struct PathTreeNode {
     pub(crate) path: Path,
@@ -125,6 +83,7 @@ pub struct PathTreeNode {
     pub(crate) first_child: *mut PathTreeNode,
     pub(crate) next_sibling: *mut PathTreeNode,
 }
+// TODO: Is there any way to, like, flatten this tree structure? I don't like these raw pointers.
 
 impl PathTreeNode {
     pub(crate) fn new(path: Path) -> Self {
@@ -173,6 +132,7 @@ impl Drop for PathTreeNode {
     }
 }
 
+/// Represents an owned [`PathTreeNode`] tree.
 #[derive(Default)]
 pub struct PathTreeList {
     pub(crate) first: *mut PathTreeNode, // functionally, an Option<Box<PathTreeNode>>
