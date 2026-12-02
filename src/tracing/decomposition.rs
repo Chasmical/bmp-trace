@@ -9,7 +9,7 @@
 
 use crate::{
     tracing::{Params, TurnPolicy},
-    types::{Bitmap, Path, PathTreeList, PathTreeNode, Point, Word},
+    types::{Bitmap, Path, PathTreeList, PathTreeNode, Point, Progress, Word},
 };
 
 /// Decomposition: decompose the given bitmap into a list of paths.
@@ -17,9 +17,12 @@ use crate::{
 pub fn bm_to_path_list(
     bm: &Bitmap,
     params: &Params,
-    mut progress: Option<&mut dyn FnMut(f64)>,
+    progress: Option<Progress<'_>>,
 ) -> Result<(PathTreeList, Bitmap), ()> {
     let mut bm1 = bm.clone();
+
+    // Create a progress reporter of a sub-range 0..=height
+    let mut reporter = progress.map(|p| p.into_reporter(bm1.height()));
 
     // Ensure that the byte padding on the right is set to 0, as the fast pixel search relies on it.
     // TODO: may be unnecessary due to the allocated bitmap words being 0 by default.
@@ -40,26 +43,29 @@ pub fn bm_to_path_list(
 
         // Calculate the path points
         let path = find_path(&bm1, x, y + 1, is_negative, params.turn_policy)?;
-        let mut node = Box::new(PathTreeNode::new(path));
 
         // Update buffered image
-        xor_path(&mut bm1, node.points());
+        xor_path(&mut bm1, path.points());
 
         // If it's not a turd, append it to the list
         #[allow(clippy::deref_addrof)]
-        if node.area() > params.turd_size {
+        if path.area() > params.turd_size {
+            let mut node = Box::new(PathTreeNode::new(path));
             let next_slot = unsafe { &mut *(&raw mut node.next) };
             *last_slot = Box::into_raw(node);
             last_slot = next_slot;
         }
 
-        if let Some(progress) = progress.as_mut() {
-            progress((1.0 - y as f64) / bm1.height() as f64);
+        if let Some(ref mut reporter) = reporter {
+            // Report how many of the bitmap's rows we've processed
+            reporter.report_progress(bm1.height() - yp);
         }
     }
 
-    if let Some(progress) = progress {
-        progress(1.0);
+    // Report that decomposition has finished.
+    // Note: report_progress ensures that the progress of 0.1 isn't dispatched twice.
+    if let Some(ref mut reporter) = reporter {
+        reporter.report_progress(bm1.height());
     }
 
     Ok((plist, bm1))

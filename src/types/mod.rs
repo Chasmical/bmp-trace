@@ -14,6 +14,7 @@ mod color;
 mod curve;
 mod image_info;
 mod point;
+mod progress;
 
 pub use bbox::*;
 pub use bitmap::*;
@@ -22,3 +23,4 @@ pub use color::*;
 pub use curve::*;
 pub use image_info::*;
 pub use point::*;
+pub use progress::*;
