@@ -18,7 +18,7 @@ impl<'a> Progress<'a> {
     /// # Examples
     ///
     /// ```
-    /// use bmp_trace::{tracing::{Params, trace}, types::{Bitmap, Progress}};
+    /// use bmp_trace::{Bitmap, Progress, trace, TraceParams};
     ///
     /// let mut progress_cb = |progress| println!("Tracing... {:>5.1}%", progress * 100.0);
     /// let mut progress = Progress::new(&mut progress_cb);

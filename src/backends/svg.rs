@@ -9,12 +9,12 @@
 
 use crate::{
     backends::{BackendOptions, Grouping},
-    types::{Curve, ImageInfo, PathSiblingsIter, PathTreeList, Point, SegmentTag},
+    types::{Curve, ImageInfo, PathSiblingsIter, PathTree, Point, SegmentTag},
 };
 use core::fmt::NumBuffer;
 use std::io::{Cursor, Result, Write};
 
-pub struct SvgWriter<W> {
+pub struct SvgBackend<W> {
     inner: W,
     opt: BackendOptions,
     cur: Point<isize>,
@@ -23,7 +23,7 @@ pub struct SvgWriter<W> {
     start_of_seq: bool,
 }
 
-impl<W: Write> SvgWriter<W> {
+impl<W: Write> SvgBackend<W> {
     pub fn new(inner: W, opt: BackendOptions) -> Self {
         Self { inner, opt, cur: Point::default(), last_op: 0, column: 0, start_of_seq: true }
     }
@@ -296,8 +296,7 @@ impl<W: Write> SvgWriter<W> {
         let width = img_info.page_width();
         let height = img_info.page_height();
         let origin = img_info.origin_top_left();
-        let scale_x = img_info.transform.scale.x / self.opt.unit;
-        let scale_y = -img_info.transform.scale.y / self.opt.unit;
+        let scale = (img_info.transform.scale / self.opt.unit).flip_y();
 
         write!(
             self.inner,
@@ -325,7 +324,7 @@ Created by potrace 1.16, written by Peter Selinger 2001-2019
         writeln!(
             self.inner,
             "scale({:.6},{:.6})\"\nfill=\"#{:06x}\" stroke=\"none\">",
-            scale_x, scale_y, self.opt.color.0
+            scale.x, scale.y, self.opt.color.0
         )?;
 
         if self.opt.opaque {
@@ -340,17 +339,17 @@ Created by potrace 1.16, written by Peter Selinger 2001-2019
     }
 }
 
-impl PathTreeList {
+impl PathTree {
     pub fn write_svg<W: Write>(
         &self,
         writer: W,
         opt: BackendOptions,
         img_info: ImageInfo,
     ) -> Result<()> {
-        SvgWriter::new(writer, opt).write_svg_document(self.roots(), &img_info)
+        SvgBackend::new(writer, opt).write_svg_document(self.roots(), &img_info)
     }
     pub fn to_svg_string(&self, opt: BackendOptions, img_info: ImageInfo) -> String {
-        let mut writer = SvgWriter::new(Cursor::new(Vec::new()), opt);
+        let mut writer = SvgBackend::new(Cursor::new(Vec::new()), opt);
         writer.write_svg_document(self.roots(), &img_info).unwrap();
         unsafe { String::from_utf8_unchecked(writer.into_inner().into_inner()) }
     }

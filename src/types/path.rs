@@ -75,17 +75,16 @@ pub enum SegmentTag {
     CurveTo,
 }
 
-// TODO: should this be called PathNode? Since it's not always a tree, could just be a linked list.
 #[derive(Default)]
-pub struct PathTreeNode {
+pub struct PathNode {
     pub(crate) path: Path,
-    pub(crate) next: *mut PathTreeNode, // functionally, an Option<Box<PathTreeNode>>
-    pub(crate) first_child: *mut PathTreeNode,
-    pub(crate) next_sibling: *mut PathTreeNode,
+    pub(crate) next: *mut PathNode, // functionally, an Option<Box<PathNode>>
+    pub(crate) first_child: *mut PathNode,
+    pub(crate) next_sibling: *mut PathNode,
 }
 // TODO: Is there any way to, like, flatten this tree structure? I don't like these raw pointers.
 
-impl PathTreeNode {
+impl PathNode {
     pub(crate) fn new(path: Path) -> Self {
         Self { path, ..Default::default() }
     }
@@ -106,13 +105,13 @@ impl PathTreeNode {
         self.path.curve()
     }
 
-    pub fn next(&self) -> Option<&PathTreeNode> {
+    pub fn next(&self) -> Option<&PathNode> {
         unsafe { self.next.as_ref() }
     }
-    pub fn first_child(&self) -> Option<&PathTreeNode> {
+    pub fn first_child(&self) -> Option<&PathNode> {
         unsafe { self.first_child.as_ref() }
     }
-    pub fn next_sibling(&self) -> Option<&PathTreeNode> {
+    pub fn next_sibling(&self) -> Option<&PathNode> {
         unsafe { self.next_sibling.as_ref() }
     }
     pub fn children(&self) -> PathSiblingsIter<'_> {
@@ -126,24 +125,24 @@ impl PathTreeNode {
     }
 }
 
-impl Drop for PathTreeNode {
+impl Drop for PathNode {
     fn drop(&mut self) {
         drop(unsafe { std::mem::take(&mut self.next).as_mut().map(|ptr| Box::from_raw(ptr)) });
     }
 }
 
-/// Represents an owned [`PathTreeNode`] tree.
+/// Represents an owned [`PathNode`] tree.
 #[derive(Default)]
-pub struct PathTreeList {
-    pub(crate) first: *mut PathTreeNode, // functionally, an Option<Box<PathTreeNode>>
+pub struct PathTree {
+    pub(crate) first: *mut PathNode, // functionally, an Option<Box<PathNode>>
 }
 
-impl PathTreeList {
+impl PathTree {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn first(&self) -> Option<&PathTreeNode> {
+    pub fn first(&self) -> Option<&PathNode> {
         unsafe { self.first.as_ref() }
     }
     pub fn iter(&self) -> PathFlatIter<'_> {
@@ -154,7 +153,7 @@ impl PathTreeList {
     }
 }
 
-impl Drop for PathTreeList {
+impl Drop for PathTree {
     fn drop(&mut self) {
         drop(unsafe { std::mem::take(&mut self.first).as_mut().map(|ptr| Box::from_raw(ptr)) });
     }
@@ -162,60 +161,60 @@ impl Drop for PathTreeList {
 
 #[derive(Default, Clone)]
 pub struct PathFlatIter<'a> {
-    next: Option<&'a PathTreeNode>,
+    next: Option<&'a PathNode>,
 }
 
 impl<'a> PathFlatIter<'a> {
-    pub fn new(start: Option<&'a PathTreeNode>) -> Self {
+    pub fn new(start: Option<&'a PathNode>) -> Self {
         Self { next: start }
     }
 }
 
 impl<'a> Iterator for PathFlatIter<'a> {
-    type Item = &'a PathTreeNode;
+    type Item = &'a PathNode;
     fn next(&mut self) -> Option<Self::Item> {
         let next = self.next?;
         self.next = next.next();
         Some(next)
     }
 }
-impl<'a> From<&'a PathTreeNode> for PathFlatIter<'a> {
-    fn from(value: &'a PathTreeNode) -> Self {
+impl<'a> From<&'a PathNode> for PathFlatIter<'a> {
+    fn from(value: &'a PathNode) -> Self {
         Self::new(Some(value))
     }
 }
-impl<'a> From<Option<&'a PathTreeNode>> for PathFlatIter<'a> {
-    fn from(value: Option<&'a PathTreeNode>) -> Self {
+impl<'a> From<Option<&'a PathNode>> for PathFlatIter<'a> {
+    fn from(value: Option<&'a PathNode>) -> Self {
         Self::new(value)
     }
 }
 
 #[derive(Default, Clone)]
 pub struct PathSiblingsIter<'a> {
-    sibling: Option<&'a PathTreeNode>,
+    sibling: Option<&'a PathNode>,
 }
 
 impl<'a> PathSiblingsIter<'a> {
-    pub fn new(start: Option<&'a PathTreeNode>) -> Self {
+    pub fn new(start: Option<&'a PathNode>) -> Self {
         Self { sibling: start }
     }
 }
 
 impl<'a> Iterator for PathSiblingsIter<'a> {
-    type Item = &'a PathTreeNode;
+    type Item = &'a PathNode;
     fn next(&mut self) -> Option<Self::Item> {
         let next = self.sibling?;
         self.sibling = next.next_sibling();
         Some(next)
     }
 }
-impl<'a> From<&'a PathTreeNode> for PathSiblingsIter<'a> {
-    fn from(value: &'a PathTreeNode) -> Self {
+impl<'a> From<&'a PathNode> for PathSiblingsIter<'a> {
+    fn from(value: &'a PathNode) -> Self {
         Self::new(Some(value))
     }
 }
-impl<'a> From<Option<&'a PathTreeNode>> for PathSiblingsIter<'a> {
-    fn from(value: Option<&'a PathTreeNode>) -> Self {
+impl<'a> From<Option<&'a PathNode>> for PathSiblingsIter<'a> {
+    fn from(value: Option<&'a PathNode>) -> Self {
         Self::new(value)
     }
 }

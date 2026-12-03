@@ -7,17 +7,18 @@
  * See the file LICENSE for details.
  */
 
-use crate::types::{Point, Transform};
+use crate::{
+    Bitmap,
+    types::{Point, Transform},
+};
 
 #[derive(Debug, Clone)]
 pub struct ImageInfo {
-    pub(crate) width: f64,
-    pub(crate) height: f64,
-    pub(crate) margin_left: f64,
-    pub(crate) margin_right: f64,
-    pub(crate) margin_top: f64,
-    pub(crate) margin_bottom: f64,
-    pub(crate) transform: Transform,
+    pub margin_left: f64,
+    pub margin_right: f64,
+    pub margin_top: f64,
+    pub margin_bottom: f64,
+    pub transform: Transform,
 }
 
 impl ImageInfo {
@@ -25,14 +26,29 @@ impl ImageInfo {
         assert!(width.is_finite() && height.is_finite());
 
         Self {
-            width,
-            height,
             margin_left: 0.0,
             margin_right: 0.0,
             margin_top: 0.0,
             margin_bottom: 0.0,
             transform: Transform::new(width, height),
         }
+    }
+    /// Returns a copy of this `ImageInfo`, but with specified margins (parameters in CSS order).
+    pub fn with_margins(self, top: f64, right: f64, bottom: f64, left: f64) -> Self {
+        Self {
+            margin_top: top,
+            margin_right: right,
+            margin_bottom: bottom,
+            margin_left: left,
+            ..self
+        }
+    }
+
+    pub fn bbox_width(&self) -> f64 {
+        self.transform.bb[0]
+    }
+    pub fn bbox_height(&self) -> f64 {
+        self.transform.bb[1]
     }
 
     pub fn page_width(&self) -> f64 {
@@ -54,16 +70,17 @@ impl ImageInfo {
         }
     }
 
-    pub fn calculate_dimensions(width: usize, height: usize) -> Self {
-        let imginfo = Self::new(
-            if width == 0 { 1.0 } else { width as f64 },
-            if height == 0 { 1.0 } else { height as f64 },
-        );
+    pub(crate) fn page_transform(&self) -> Transform {
+        Transform {
+            bb: [self.page_width(), self.page_height()],
+            orig: self.origin_bottom_left().into(),
+            ..self.transform
+        }
+    }
+}
 
-        // let mut used_default_scaling = false;
-
-        // TODO: how the hell do i do this
-
-        imginfo
+impl From<&Bitmap> for ImageInfo {
+    fn from(value: &Bitmap) -> Self {
+        Self::new(value.width() as f64, value.height() as f64)
     }
 }

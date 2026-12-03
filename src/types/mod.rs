@@ -7,20 +7,20 @@
  * See the file LICENSE for details.
  */
 
-mod bbox;
 mod bitmap;
 mod bitmap_io;
 mod color;
-mod curve;
 mod image_info;
+mod path;
 mod point;
 mod progress;
+mod transform;
 
-pub use bbox::*;
 pub use bitmap::*;
 pub use bitmap_io::*;
 pub use color::*;
-pub use curve::*;
 pub use image_info::*;
+pub use path::*;
 pub use point::*;
 pub use progress::*;
+pub use transform::*;

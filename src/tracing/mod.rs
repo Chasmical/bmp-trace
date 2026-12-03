@@ -7,7 +7,7 @@
  * See the file LICENSE for details.
  */
 
-use crate::types::{Bitmap, Curve, PathTreeList, Point, Progress};
+use crate::types::{Bitmap, Curve, PathTree, Point, Progress};
 
 mod decomposition;
 mod preparation;
@@ -18,7 +18,7 @@ mod stage4;
 mod stage5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Params {
+pub struct TraceParams {
     pub turd_size: usize,
     pub turn_policy: TurnPolicy,
     pub alpha_max: f64,
@@ -35,7 +35,7 @@ pub enum TurnPolicy {
     Random = 6,
 }
 
-impl Default for Params {
+impl Default for TraceParams {
     fn default() -> Self {
         Self {
             turd_size: 2,
@@ -62,9 +62,9 @@ impl Default for Params {
 
 pub fn trace(
     bm: &Bitmap,
-    params: Params,
+    params: TraceParams,
     mut progress: Option<Progress<'_>>,
-) -> Result<PathTreeList, ()> {
+) -> Result<PathTree, ()> {
     let sub_progress = progress.as_mut().map(|p| p.sub_range(0.0, 0.1));
     let (mut paths, bm1) = decomposition::bm_to_path_list(bm, &params, sub_progress)?;
 
@@ -92,7 +92,11 @@ pub fn trace(
     Ok(paths)
 }
 
-fn process_path(points: &[Point<usize>], is_negative: bool, params: &Params) -> Result<Curve, ()> {
+fn process_path(
+    points: &[Point<usize>],
+    is_negative: bool,
+    params: &TraceParams,
+) -> Result<Curve, ()> {
     let sums = preparation::calculate_sums(points)?;
     let longest = stage1::calculate_straight_subpaths(points)?;
     let polygons = stage2::calculate_optimal_polygon(points, &sums, &longest)?;

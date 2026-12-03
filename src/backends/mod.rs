@@ -60,7 +60,7 @@ impl BackendOptions {
 mod tests {
     use crate::{
         backends::BackendOptions,
-        tracing::{Params, trace},
+        tracing::{TraceParams, trace},
         types::{Bitmap, ImageInfo},
     };
     use std::{bstr::ByteStr, ffi::OsStr, io::Cursor};
@@ -73,9 +73,9 @@ mod tests {
         for f in &files {
             if f.extension() == Some(OsStr::new("pbm")) {
                 let bm_bytes = std::fs::read(f).unwrap();
-                let bm = Bitmap::read_from(Cursor::new(bm_bytes), 0.5).unwrap();
+                let bm = Bitmap::from_reader(Cursor::new(bm_bytes), 0.5).unwrap();
 
-                let params = Params::default();
+                let params = TraceParams::default();
 
                 let plist = trace(&bm, params, None).expect("tracing shouldn't fail");
 

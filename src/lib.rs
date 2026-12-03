@@ -19,18 +19,16 @@
 //!
 //! ```
 //! // TODO: need to make the API simpler and easier to use
-//! use bmp_trace::{backends::BackendOptions, tracing::{Params, trace}, types::{Bitmap, ImageInfo}};
-//! use std::io::Cursor;
+//! use bmp_trace::{BackendOptions, Bitmap, ImageInfo, trace, TraceParams};
 //!
-//! let bitmap_bytes = std::fs::read("./tests/stanford.pbm").unwrap();
-//! let bitmap = Bitmap::read_from(Cursor::new(bitmap_bytes), 0.5).unwrap();
+//! let bitmap = Bitmap::from_file("./tests/stanford.pbm", 0.5).unwrap();
 //!
-//! let params = Params::default();
-//! let paths = trace(&bitmap, params, None).unwrap();
+//! let paths = trace(&bitmap, TraceParams::default(), None).unwrap();
 //!
-//! let options = BackendOptions::default();
-//! let img_info = ImageInfo::new(bitmap.width() as f64, bitmap.height() as f64);
-//! let svg = paths.to_svg_string(options, img_info);
+//! let svg = paths.to_svg_string(
+//!     BackendOptions::default(),
+//!     ImageInfo::new(bitmap.width() as f64, bitmap.height() as f64),
+//! );
 //!
 //! println!("{}", svg);
 //! ```
@@ -42,30 +40,20 @@
 #![cfg_attr(test, feature(bstr))]
 
 pub mod backends;
-pub mod tracing;
-pub mod types;
+mod tracing;
+mod types;
 
 mod util;
 
-// TODO: public API list:
-//
-// Bitmap
-// Path
-// Curve
-// Point
-// PathTreeList
-// PathTreeNode
-// PathFlatIter
-// PathSiblingsIter
-//
-// Params
-// Color
-// Progress
-// trace
-//
-// BackendOptions // make separate options for each backend? Makes sense, right?
-// ImageInfo
-// SvgWriter // rename to SvgBackend? Make a Backend trait?
-//
-// Bmp{Reader,Writer} // also need to add more helper methods for loading bitmaps from stuff
-//
+// Tracing API
+pub use tracing::{TraceParams, TurnPolicy, trace};
+pub use types::Progress;
+
+// Bitmaps and paths
+pub use types::{Bitmap, Curve, Path, Point, ReadError, Word};
+// Path tree
+pub use types::{PathFlatIter, PathNode, PathSiblingsIter, PathTree};
+
+// Backend API
+pub use backends::{BackendOptions, Grouping};
+pub use types::{Color, ImageInfo, Transform};

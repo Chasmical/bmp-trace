@@ -96,7 +96,7 @@ impl Bitmap {
     /// So if the bitmap is flipped, the bottom part of the bitmap is kept instead of the top.
     /// If the height is larger, the new bitmap data is set to `0`/`false`.
     ///
-    /// Intended for use by [`BmpReader`] to discard the unparsed part of the image.
+    /// Intended for use by `BmpReader` to discard the unparsed part of the image.
     ///
     /// ```text
     ///     image      in-memory          resized     in-memory
@@ -115,8 +115,6 @@ impl Bitmap {
     ///   ░░██░░░░░░   ░░░░░░██░░
     ///   ██░░░░░░░░   ░░░░░░░░██
     /// ```
-    ///
-    /// [`BmpReader`]: crate::types::BmpReader
     pub fn try_resize_mem_aligned(&mut self, new_height: usize) -> Result<(), ()> {
         let was_flipped = self.dy < 0;
         if was_flipped {

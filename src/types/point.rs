@@ -23,6 +23,27 @@ impl<T> Point<T> {
     }
 }
 
+impl<T> From<[T; 2]> for Point<T> {
+    fn from([x, y]: [T; 2]) -> Self {
+        Self { x, y }
+    }
+}
+impl<T> From<(T, T)> for Point<T> {
+    fn from((x, y): (T, T)) -> Self {
+        Self { x, y }
+    }
+}
+impl<T> From<Point<T>> for [T; 2] {
+    fn from(value: Point<T>) -> Self {
+        [value.x, value.y]
+    }
+}
+impl<T> From<Point<T>> for (T, T) {
+    fn from(value: Point<T>) -> Self {
+        (value.x, value.y)
+    }
+}
+
 impl Point<isize> {
     pub fn signum(self) -> Self {
         Self { x: self.x.signum(), y: self.y.signum() }
@@ -46,6 +67,11 @@ impl Point<usize> {
 }
 
 impl Point<f64> {
+    #[must_use]
+    pub fn flip_y(self) -> Self {
+        Self { x: self.x, y: -self.y }
+    }
+
     /// Linearly interpolates between two points.
     pub fn lerp(self, other: Self, t: f64) -> Self {
         Self { x: self.x + t * (other.x - self.x), y: self.y + t * (other.y - self.y) }

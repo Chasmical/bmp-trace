@@ -1,7 +1,4 @@
-use bmp_trace::{
-    tracing::{Params, trace},
-    types::Bitmap,
-};
+use bmp_trace::{Bitmap, TraceParams, trace};
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::{hint::black_box as bb, io::Cursor, time::Duration};
 
@@ -16,12 +13,10 @@ fn benchmarks(c: &mut Criterion) {
     ];
     for test_file in test_files {
         let bm_bytes = std::fs::read(test_file).unwrap();
-        let bm = Bitmap::read_from(Cursor::new(bm_bytes), 0.5).unwrap();
+        let bm = Bitmap::from_reader(Cursor::new(bm_bytes), 0.5).unwrap();
 
         c.bench_function(&format!("trace {test_file}"), |b| {
-            b.iter(|| {
-                trace(bb(&bm), Params::default(), None).unwrap();
-            })
+            b.iter(|| trace(bb(&bm), TraceParams::default(), None).unwrap())
         });
     }
 }

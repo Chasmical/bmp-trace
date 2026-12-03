@@ -8,17 +8,17 @@
  */
 
 use crate::{
-    tracing::{Params, TurnPolicy},
-    types::{Bitmap, Path, PathTreeList, PathTreeNode, Point, Progress, Word},
+    tracing::{TraceParams, TurnPolicy},
+    types::{Bitmap, Path, PathNode, PathTree, Point, Progress, Word},
 };
 
 /// Decomposition: decompose the given bitmap into a list of paths.
 ///
 pub fn bm_to_path_list(
     bm: &Bitmap,
-    params: &Params,
+    params: &TraceParams,
     progress: Option<Progress<'_>>,
-) -> Result<(PathTreeList, Bitmap), ()> {
+) -> Result<(PathTree, Bitmap), ()> {
     let mut bm1 = bm.clone();
 
     // Create a progress reporter of a sub-range 0..=height
@@ -28,7 +28,7 @@ pub fn bm_to_path_list(
     // TODO: may be unnecessary due to the allocated bitmap words being 0 by default.
     bm1.clear_excess();
 
-    let mut plist = PathTreeList::new();
+    let mut plist = PathTree::new();
     let mut last_slot = &mut plist.first;
 
     // Iterate through path components:
@@ -50,7 +50,7 @@ pub fn bm_to_path_list(
         // If it's not a turd, append it to the list
         #[allow(clippy::deref_addrof)]
         if path.area() > params.turd_size {
-            let mut node = Box::new(PathTreeNode::new(path));
+            let mut node = Box::new(PathNode::new(path));
             let next_slot = unsafe { &mut *(&raw mut node.next) };
             *last_slot = Box::into_raw(node);
             last_slot = next_slot;
@@ -81,7 +81,7 @@ pub fn bm_to_path_list(
 /// path, as returned by bm_to_path_list. This makes it easy to find an "interior" point. The bm
 /// argument should be a bitmap of the correct size (large enough to hold all the paths), and will
 /// be used as scratch space.
-pub fn path_list_to_tree(paths: &mut PathTreeList, mut bm: Bitmap) {
+pub fn path_list_to_tree(paths: &mut PathTree, mut bm: Bitmap) {
     bm.fill(false);
 
     let mut plist = paths.first;

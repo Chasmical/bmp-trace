@@ -7,20 +7,26 @@
  * See the file LICENSE for details.
  */
 
-use crate::{
-    types::{Bitmap, Word},
-    util,
+use crate::{Bitmap, Word, util};
+use std::{
+    fs::File,
+    io::{BufReader, Read, Seek, Write},
+    path::Path,
 };
-use std::io::{Read, Seek, Write};
 
 impl Bitmap {
-    pub fn read_from<R: Read + Seek>(reader: R, threshold: f64) -> Result<Self, ReadError> {
+    pub fn from_reader<R: Read + Seek>(reader: R, threshold: f64) -> Result<Self, ReadError> {
         let res = BmpReader::new(reader).read(threshold)?;
         if let Some(err) = res.1 {
             return Err(err);
         }
         Ok(res.0)
     }
+    pub fn from_file<P: AsRef<Path>>(path: P, threshold: f64) -> Result<Self, ReadError> {
+        let f = BufReader::new(File::open(path).or(Err(ReadError::FileNotFound))?);
+        Self::from_reader(f, threshold)
+    }
+
     pub fn write_to<W: Write>(&self, writer: W) -> std::io::Result<()> {
         BmpWriter::new(writer).write(self)
     }
@@ -28,6 +34,7 @@ impl Bitmap {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadError {
+    FileNotFound = -5,
     Unsupported = -4,
     Empty = -3,
     Format = -2,
@@ -58,7 +65,7 @@ struct BmpInfo {
     topdown: i32,
 }
 
-pub struct BmpReader<R> {
+struct BmpReader<R> {
     inner: R,
     bmp_count: usize,
     bmp_pos: usize,
@@ -719,7 +726,7 @@ impl<R: Read + Seek> BmpReader<R> {
     }
 }
 
-pub struct BmpWriter<W> {
+struct BmpWriter<W> {
     inner: W,
 }
 
